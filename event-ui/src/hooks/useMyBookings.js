@@ -1,23 +1,29 @@
-import { useEffect, useState } from 'react';
-import { listMyBookings } from '../api/api.js';
+import { useCallback, useEffect, useState } from 'react';
+import { listMyBookings, listMyWaitlist } from '../api/api.js';
 
-// loading -> ready | empty | error, same pattern as useEvents.
 export function useMyBookings() {
-  const [state, setState] = useState({ bookings: [], status: 'loading', error: '' });
+  const [state, setState] = useState({
+    bookings: [],
+    waitlist: [],
+    status: 'loading',
+    error: '',
+  });
 
-  useEffect(() => {
-    let cancelled = false;
-    listMyBookings()
-      .then(({ bookings }) => {
-        if (!cancelled) setState({ bookings, status: bookings.length ? 'ready' : 'empty', error: '' });
+  const refresh = useCallback(() => {
+    setState((prev) => ({ ...prev, status: prev.status === 'ready' ? 'ready' : 'loading', error: '' }));
+    return Promise.all([listMyBookings(), listMyWaitlist()])
+      .then(([{ bookings }, { entries }]) => {
+        const hasAny = bookings.length > 0 || entries.length > 0;
+        setState({ bookings, waitlist: entries, status: hasAny ? 'ready' : 'empty', error: '' });
       })
       .catch((err) => {
-        if (!cancelled) setState({ bookings: [], status: 'error', error: err.message });
+        setState({ bookings: [], waitlist: [], status: 'error', error: err.message });
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
-  return state;
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  return { ...state, refresh };
 }

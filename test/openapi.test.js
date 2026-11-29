@@ -5,7 +5,13 @@ import { Router } from '../src/http/router.js';
 import { registerApiRoutes } from '../src/http/routes.js';
 
 describe('OpenAPI document', () => {
-  const router = registerApiRoutes(new Router(), { eventService: {}, bookingService: {}, authService: {}, authSecret: 'test-secret-test-secret' });
+  const router = registerApiRoutes(new Router(), {
+    eventService: {},
+    bookingService: {},
+    waitlistService: {},
+    authService: {},
+    authSecret: 'test-secret-test-secret',
+  });
   router.get('/health', () => {});
 
   const operations = Object.entries(openApiDocument.paths).flatMap(([path, methods]) =>
@@ -35,8 +41,12 @@ describe('OpenAPI document', () => {
       'POST /api/events/{id}/unpublish',
       'POST /api/bookings',
       'GET /api/bookings/{reference}',
+      'GET /api/bookings/{reference}/refund',
       'POST /api/bookings/{reference}/pay',
       'POST /api/bookings/{reference}/cancel',
+      'GET /api/waitlist',
+      'POST /api/waitlist',
+      'POST /api/waitlist/{id}/accept',
     ];
     assert.deepEqual(operations.map(({ method, path }) => `${method} ${path}`).sort(), expected.sort());
   });

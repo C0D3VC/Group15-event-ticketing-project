@@ -6,16 +6,16 @@
 -- in the JavaScript cannot store a booking for a tier that does not exist, or
 -- sell more seats than a tier has.
 
--- Build 9: people sign up with an email and password. The password is stored
--- only as a scrypt hash, never as text. connection.js adds password_hash to a
--- database made before Build 9.
+-- Build 7/9: people sign up with an email and password. The password is stored
+-- only as a scrypt hash, never as text. connection.js adds columns to databases
+-- created in earlier builds.
 CREATE TABLE IF NOT EXISTS users (
   id             TEXT PRIMARY KEY,
   name           TEXT,
   email          TEXT UNIQUE,
   role           TEXT CHECK (role IN ('organizer', 'attendee', 'staff')),
   password_hash  TEXT,
-  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
 CREATE TABLE IF NOT EXISTS events (
@@ -50,11 +50,34 @@ CREATE TABLE IF NOT EXISTS bookings (
   amount_cents  INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents >= 0),
   status        TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in')),
   charge_id     TEXT,
+  refund_id     TEXT,
+  refund_cents  INTEGER CHECK (refund_cents IS NULL OR (typeof(refund_cents) = 'integer' AND refund_cents >= 0)),
   created_at    TEXT NOT NULL,
   paid_at       TEXT,
-  cancelled_at  TEXT
+  cancelled_at  TEXT,
+  expired_at    TEXT
+);
+
+-- Build 8: first-in-first-out waitlist with timed seat offers.
+CREATE TABLE IF NOT EXISTS waitlist_entries (
+  id                 TEXT PRIMARY KEY,
+  user_id            TEXT NOT NULL REFERENCES users (id),
+  event_id           TEXT NOT NULL REFERENCES events (id),
+  tier_id            TEXT NOT NULL REFERENCES ticket_tiers (id) ON DELETE CASCADE,
+  quantity           INTEGER NOT NULL CHECK (typeof(quantity) = 'integer' AND quantity BETWEEN 1 AND 10),
+  status             TEXT NOT NULL CHECK (status IN ('waiting', 'offered', 'accepted', 'expired', 'cancelled')),
+  created_at         TEXT NOT NULL,
+  offered_at         TEXT,
+  offer_expires_at   TEXT,
+  booking_reference  TEXT
 );
 
 CREATE INDEX IF NOT EXISTS ticket_tiers_event_id ON ticket_tiers (event_id);
 CREATE INDEX IF NOT EXISTS bookings_tier_id ON bookings (tier_id);
 CREATE INDEX IF NOT EXISTS bookings_user_id ON bookings (user_id);
+CREATE INDEX IF NOT EXISTS bookings_status_created ON bookings (status, created_at);
+CREATE INDEX IF NOT EXISTS waitlist_entries_tier_status ON waitlist_entries (tier_id, status);
+CREATE INDEX IF NOT EXISTS waitlist_entries_user_id ON waitlist_entries (user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS waitlist_active_user_tier
+  ON waitlist_entries (tier_id, user_id)
+  WHERE status IN ('waiting', 'offered');

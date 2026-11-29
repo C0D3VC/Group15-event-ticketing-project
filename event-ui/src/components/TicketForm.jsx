@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
   Button,
+  Chip,
   FormControl,
   FormControlLabel,
   FormLabel,
@@ -12,21 +14,24 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { createBooking } from '../api/api.js';
+import { createBooking, joinWaitlist } from '../api/api.js';
 import { formatMoney } from '../lib/format.js';
 
 export default function TicketForm({ event, onBooked }) {
-  const firstAvailable = event.tiers.find((t) => t.seatsLeft > 0);
-  const [tierId, setTierId] = useState(firstAvailable?.id ?? '');
+  const defaultTier = event.tiers.find((t) => t.seatsLeft > 0) ?? event.tiers[0];
+  const [tierId, setTierId] = useState(defaultTier?.id ?? '');
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [waitlistJoined, setWaitlistJoined] = useState(null);
 
-  if (!firstAvailable) return <Alert severity="info">This event is sold out.</Alert>;
+  if (event.tiers.length === 0) {
+    return <Alert severity="info">Tickets have not been released for this event yet.</Alert>;
+  }
 
-  // Everything below is calculated from state, never stored.
-  const tier = event.tiers.find((t) => t.id === tierId);
-  const max = Math.min(10, tier.seatsLeft);
+  const tier = event.tiers.find((t) => t.id === tierId) ?? event.tiers[0];
+  const soldOut = tier.seatsLeft === 0;
+  const max = soldOut ? 10 : Math.min(10, tier.seatsLeft);
   const invalid = !Number.isInteger(quantity) || quantity < 1 || quantity > max;
   const totalCents = invalid ? 0 : tier.priceCents * quantity;
 
@@ -35,10 +40,17 @@ export default function TicketForm({ event, onBooked }) {
     if (invalid) return;
     setBusy(true);
     setError('');
+    setWaitlistJoined(null);
     try {
-      onBooked(await createBooking({ tierId, quantity }));
+      if (soldOut) {
+        const entry = await joinWaitlist({ tierId: tier.id, quantity });
+        setWaitlistJoined(entry);
+      } else {
+        onBooked(await createBooking({ tierId: tier.id, quantity }));
+      }
     } catch (err) {
       setError(err.message);
+    } finally {
       setBusy(false);
     }
   }
@@ -50,19 +62,27 @@ export default function TicketForm({ event, onBooked }) {
           <FormLabel id="tier-label">Ticket type</FormLabel>
           <RadioGroup
             aria-labelledby="tier-label"
-            value={tierId}
+            value={tier.id}
             onChange={(e) => {
               setTierId(e.target.value);
               setQuantity(1);
+              setError('');
+              setWaitlistJoined(null);
             }}
           >
             {event.tiers.map((t) => (
               <FormControlLabel
                 key={t.id}
                 value={t.id}
-                disabled={t.seatsLeft === 0}
                 control={<Radio />}
-                label={`${t.name} · ${formatMoney(t.priceCents)} · ${t.seatsLeft === 0 ? 'Sold out' : `${t.seatsLeft} left`}`}
+                label={
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    <span>
+                      {t.name} · {formatMoney(t.priceCents)} · {t.seatsLeft === 0 ? 'Sold out' : `${t.seatsLeft} left`}
+                    </span>
+                    {t.seatsLeft === 0 && <Chip label="Sold out" size="small" color="warning" variant="outlined" />}
+                  </Stack>
+                }
               />
             ))}
           </RadioGroup>
@@ -80,13 +100,37 @@ export default function TicketForm({ event, onBooked }) {
         />
 
         <Typography variant="h6" aria-live="polite">
-          Total: {formatMoney(totalCents)}
+          {soldOut ? `Waitlist request (${quantity} × ${formatMoney(tier.priceCents)})` : `Total: ${formatMoney(totalCents)}`}
         </Typography>
+
+        {soldOut && !waitlistJoined && (
+          <Alert severity="info">
+            This tier is sold out. Join the waitlist and you will be offered seats in line order if any free up.
+          </Alert>
+        )}
+
+        {waitlistJoined && (
+          <Alert
+            severity="success"
+            action={
+              <Button color="inherit" size="small" component={RouterLink} to="/tickets">
+                My tickets
+              </Button>
+            }
+          >
+            Added to the waitlist for {tier.name} (position #{waitlistJoined.position}).
+          </Alert>
+        )}
 
         {error && <Alert severity="error">{error}</Alert>}
 
-        <Button type="submit" variant="contained" size="large" disabled={invalid || busy}>
-          {busy ? 'Reserving…' : 'Book tickets'}
+        <Button
+          type="submit"
+          variant={soldOut ? 'outlined' : 'contained'}
+          size="large"
+          disabled={invalid || busy || Boolean(waitlistJoined)}
+        >
+          {busy ? 'Submitting…' : soldOut ? 'Join waitlist' : 'Book tickets'}
         </Button>
       </Stack>
     </Paper>

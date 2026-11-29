@@ -20,8 +20,14 @@ export function requireWholeNumber(value, field, min) {
 }
 
 export function requireDate(value, field) {
+  if (typeof value !== 'string' && !(value instanceof Date)) {
+    throw new DomainError('VALIDATION', `${field} must be a valid date`);
+  }
+  if (typeof value === 'string' && value.trim() === '') {
+    throw new DomainError('VALIDATION', `${field} must be a valid date`);
+  }
   const date = new Date(value);
-  if (value === undefined || value === null || Number.isNaN(date.getTime())) {
+  if (Number.isNaN(date.getTime())) {
     throw new DomainError('VALIDATION', `${field} must be a valid date`);
   }
   return date.toISOString();

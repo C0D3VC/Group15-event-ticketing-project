@@ -1,14 +1,9 @@
 // API routes. Each handler only translates HTTP into a service call and the
 // result back into HTTP. No business rules here.
-//
-// Build 9: who is calling comes from a signed token (Authorization: Bearer ...),
-// and each route says which roles may use it.
 
 import { createGuards } from './guards.js';
 import { openApiDocument } from './openapi.js';
 
-// Query strings are always text. Turn the number and flag fields into real
-// types, and let the domain rules decide whether they are valid.
 function toNumber(value) {
   return value === undefined || value === '' ? undefined : Number(value);
 }
@@ -24,12 +19,15 @@ function searchCriteria(query) {
   };
 }
 
-export function registerApiRoutes(router, { eventService, bookingService, authService, authSecret, now }) {
+export function registerApiRoutes(
+  router,
+  { eventService, bookingService, waitlistService, authService, authSecret, now },
+) {
   const { optionalUser, requireUser, requireRole } = createGuards({ authSecret, now });
 
   router.get('/openapi.json', () => ({ status: 200, body: openApiDocument }));
 
-  // --- Accounts: anyone can reach these two ---
+  // --- Accounts: anyone can reach signup & login ---
   router.post('/api/auth/signup', async ({ body }) => ({ status: 201, body: await authService.signup(body) }));
   router.post('/api/auth/login', async ({ body }) => ({ status: 200, body: await authService.login(body) }));
   router.get('/api/auth/me', async ({ request }) => ({
@@ -51,7 +49,6 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
     }),
   }));
 
-  // The organizer's own events, drafts included.
   router.get('/api/my/events', async ({ request }) => ({
     status: 200,
     body: { events: await eventService.listOwnEvents(requireRole(request, 'organizer').id) },
@@ -93,6 +90,11 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
     body: await bookingService.getBooking(requireRole(request, 'attendee').id, params.reference),
   }));
 
+  router.get('/api/bookings/:reference/refund', async ({ request, params }) => ({
+    status: 200,
+    body: await bookingService.previewRefund(requireRole(request, 'attendee').id, params.reference),
+  }));
+
   router.post('/api/bookings/:reference/pay', async ({ request, params, body }) => ({
     status: 200,
     body: await bookingService.pay(requireRole(request, 'attendee').id, params.reference, body),
@@ -101,6 +103,22 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
   router.post('/api/bookings/:reference/cancel', async ({ request, params }) => ({
     status: 200,
     body: await bookingService.cancel(requireRole(request, 'attendee').id, params.reference),
+  }));
+
+  // --- Waitlist: attendees join sold-out tiers and accept timed offers ---
+  router.post('/api/waitlist', async ({ request, body }) => ({
+    status: 201,
+    body: await waitlistService.join(requireRole(request, 'attendee').id, body),
+  }));
+
+  router.get('/api/waitlist', async ({ request }) => ({
+    status: 200,
+    body: { entries: await waitlistService.listMine(requireRole(request, 'attendee').id) },
+  }));
+
+  router.post('/api/waitlist/:id/accept', async ({ request, params }) => ({
+    status: 200,
+    body: await waitlistService.accept(requireRole(request, 'attendee').id, params.id),
   }));
 
   return router;

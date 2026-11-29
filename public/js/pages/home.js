@@ -1,5 +1,7 @@
 import * as api from '../api.js';
-import { el, clear, formatMoney, formatDate } from '../ui.js';
+import { el, clear, formatMoney, formatDate, renderHeader } from '../ui.js';
+
+renderHeader();
 
 const form = document.querySelector('#filters');
 const list = document.querySelector('#events');
@@ -13,19 +15,27 @@ function readFilters() {
     q: data.get('q'),
     city: data.get('city'),
     sort: data.get('sort'),
-    // The screen takes naira; the API takes whole cents. Convert once, here.
     maxPriceCents: maxNaira === '' ? undefined : Math.round(Number(maxNaira) * 100),
   };
 }
 
 function card(event) {
-  const prices = event.tiers.map((t) => t.priceCents);
-  const left = event.tiers.reduce((sum, t) => sum + t.seatsLeft, 0);
+  const minPrice =
+    event.minPriceCents !== undefined
+      ? event.minPriceCents
+      : event.tiers?.length
+        ? Math.min(...event.tiers.map((t) => t.priceCents))
+        : null;
+  const left =
+    event.seatsLeft !== undefined
+      ? event.seatsLeft
+      : (event.tiers ?? []).reduce((sum, t) => sum + t.seatsLeft, 0);
+
   return el('li', { class: 'card' }, [
     el('h2', {}, [el('a', { href: `/event?id=${encodeURIComponent(event.id)}`, text: event.title })]),
-    el('p', { class: 'meta', text: `${event.city} · ${event.venue}` }),
+    el('p', { class: 'meta', text: `${event.city}${event.venue ? ` · ${event.venue}` : ''}` }),
     el('p', { class: 'meta', text: formatDate(event.startsAt) }),
-    el('p', { class: 'price', text: `From ${formatMoney(Math.min(...prices))}` }),
+    minPrice !== null && el('p', { class: 'price', text: `From ${formatMoney(minPrice)}` }),
     left === 0
       ? el('p', { class: 'badge badge-soldout', text: 'Sold out' })
       : el('p', { class: 'meta', text: `${left} seats left` }),
@@ -36,12 +46,15 @@ async function load() {
   status.textContent = 'Loading events…';
   clear(list);
   try {
-    const { events } = await api.listEvents(readFilters());
+    const { events, total } = await api.listEvents(readFilters());
     if (events.length === 0) {
       status.textContent = 'No events match. Try changing the filters.';
       return;
     }
-    status.textContent = `${events.length} event(s) found`;
+    status.textContent =
+      total !== undefined && total > events.length
+        ? `Showing ${events.length} of ${total} event(s)`
+        : `${events.length} event(s) found`;
     list.append(...events.map(card));
   } catch (error) {
     status.textContent = `Could not load events: ${error.message}`;
@@ -49,9 +62,13 @@ async function load() {
 }
 
 async function fillCities() {
-  const { events } = await api.listEvents();
-  const cities = [...new Set(events.map((e) => e.city))].sort();
-  citySelect.append(...cities.map((city) => el('option', { value: city, text: city })));
+  try {
+    const { events } = await api.listEvents({ limit: 100 });
+    const cities = [...new Set(events.map((e) => e.city))].sort();
+    citySelect.append(...cities.map((city) => el('option', { value: city, text: city })));
+  } catch {
+    // handled in load()
+  }
 }
 
 form.addEventListener('submit', (event) => {

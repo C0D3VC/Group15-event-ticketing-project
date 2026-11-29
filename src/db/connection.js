@@ -1,4 +1,4 @@
-// Build 5: open a SQLite database with node:sqlite (built into Node 22.13+).
+// Build 5+: open a SQLite database with node:sqlite (built into Node 22.13+).
 //
 // openDatabase(':memory:') gives a fresh, empty database that disappears when it
 // is closed. Tests use that. The server passes a file path, so data survives a
@@ -12,6 +12,13 @@ const SCHEMA = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
 
 export const MEMORY = ':memory:';
 
+function ensureColumn(db, table, column, definition) {
+  const existing = db.prepare(`PRAGMA table_info(${table})`).all().map((col) => col.name);
+  if (!existing.includes(column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
 export function openDatabase(path = MEMORY) {
   if (path !== MEMORY) mkdirSync(dirname(path), { recursive: true });
 
@@ -24,10 +31,20 @@ export function openDatabase(path = MEMORY) {
     db.exec('PRAGMA journal_mode = WAL;');
     db.exec('PRAGMA busy_timeout = 5000;');
   }
+
+  // Upgrade existing tables before running indexes in SCHEMA that reference new columns.
+  const tables = new Set(
+    db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name),
+  );
+  if (tables.has('users')) {
+    ensureColumn(db, 'users', 'password_hash', 'TEXT');
+  }
+  if (tables.has('bookings')) {
+    ensureColumn(db, 'bookings', 'refund_id', 'TEXT');
+    ensureColumn(db, 'bookings', 'refund_cents', 'INTEGER');
+    ensureColumn(db, 'bookings', 'expired_at', 'TEXT');
+  }
+
   db.exec(SCHEMA);
-  // A database made before Build 9 has no password_hash column. CREATE TABLE IF
-  // NOT EXISTS does not change an existing table, so add the column here.
-  const userColumns = db.prepare('PRAGMA table_info(users)').all().map((column) => column.name);
-  if (!userColumns.includes('password_hash')) db.exec('ALTER TABLE users ADD COLUMN password_hash TEXT');
   return db;
 }
