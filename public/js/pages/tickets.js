@@ -1,4 +1,5 @@
 import * as api from '../api.js';
+import { createQrSvgElement } from '../qr.js';
 import { loadSession } from '../session.js';
 import { clear, el, formatCountdown, formatDate, formatMoney, renderHeader } from '../ui.js';
 
@@ -116,6 +117,12 @@ function renderBookingItem(booking) {
       ]),
       el('span', { class: 'badge badge-ok', text: booking.status }),
     ]),
+    booking.ticketToken &&
+      (booking.status === 'paid' || booking.status === 'checked_in') &&
+      el('div', { class: 'qr-box' }, [
+        createQrSvgElement(booking.ticketToken),
+        el('span', { class: 'code-text', text: booking.ticketToken }),
+      ]),
     cancelBtn && el('div', {}, [cancelBtn]),
     confirmBox,
   ]);

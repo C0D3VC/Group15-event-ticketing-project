@@ -21,15 +21,28 @@ function searchCriteria(query) {
 
 export function registerApiRoutes(
   router,
-  { eventService, bookingService, waitlistService, authService, authSecret, now },
+  {
+    eventService,
+    bookingService,
+    waitlistService,
+    checkinService,
+    authService,
+    authSecret,
+    loginLimiter,
+    checkinLimiter,
+    now,
+  },
 ) {
   const { optionalUser, requireUser, requireRole } = createGuards({ authSecret, now });
 
   router.get('/openapi.json', () => ({ status: 200, body: openApiDocument }));
 
-  // --- Accounts: anyone can reach signup & login ---
+  // --- Accounts: anyone can reach signup & login (rate-limited per IP) ---
   router.post('/api/auth/signup', async ({ body }) => ({ status: 201, body: await authService.signup(body) }));
-  router.post('/api/auth/login', async ({ body }) => ({ status: 200, body: await authService.login(body) }));
+  router.post('/api/auth/login', async ({ request, body }) => {
+    loginLimiter?.checkRequest(request, 'login');
+    return { status: 200, body: await authService.login(body) };
+  });
   router.get('/api/auth/me', async ({ request }) => ({
     status: 200,
     body: await authService.me(requireUser(request).id),
@@ -120,6 +133,13 @@ export function registerApiRoutes(
     status: 200,
     body: await waitlistService.accept(requireRole(request, 'attendee').id, params.id),
   }));
+
+  // --- Door Check-In: staff only (rate-limited per IP) ---
+  router.post('/api/checkin', async ({ request, body }) => {
+    checkinLimiter?.checkRequest(request, 'checkin');
+    const staff = requireRole(request, 'staff');
+    return { status: 200, body: await checkinService.checkIn(staff.id, body) };
+  });
 
   return router;
 }

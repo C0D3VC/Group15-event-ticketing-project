@@ -29,6 +29,10 @@
       "description": "Join sold-out tiers in FIFO order and accept timed seat offers."
     },
     {
+      "name": "Check-in",
+      "description": "Staff scan signed QR ticket tokens at the door."
+    },
+    {
       "name": "System"
     }
   ],
@@ -1414,6 +1418,93 @@
           }
         }
       }
+    },
+    "/api/checkin": {
+      "post": {
+        "tags": [
+          "Check-in"
+        ],
+        "summary": "Scan and check in a signed QR ticket",
+        "description": "Verifies the HMAC-SHA256 QR token and marks the paid booking `checked_in` in a single atomic database update. Staff only. (S14, S15)",
+        "operationId": "checkInTicket",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckinRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ticket admitted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or forged QR token. Possible codes: `VALIDATION`, `INVALID_TICKET`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is edited or expired. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role is not allowed to do this, or the thing is not yours. Possible codes: `FORBIDDEN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already scanned, cancelled/refunded, or wrong event. Possible codes: `DUPLICATE_SCAN`, `WRONG_EVENT`, `INVALID_STATE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many scan attempts from this IP. Possible codes: `RATE_LIMITED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1755,6 +1846,10 @@
               "checked_in"
             ]
           },
+          "ticketToken": {
+            "type": "string",
+            "description": "Signed HMAC-SHA256 QR token for paid tickets (holds reference and iat only)."
+          },
           "holdUntil": {
             "type": "string",
             "format": "date-time"
@@ -1770,6 +1865,53 @@
           "cancelledAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "checkedInAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CheckinRequest": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Signed ticket QR token (`tkt1...`)."
+          },
+          "eventId": {
+            "type": "string",
+            "description": "Optional event id the staff member is scanning at."
+          }
+        }
+      },
+      "CheckinResult": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "const": "checked_in"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "tierId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "checkedInAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tierName": {
+            "type": "string"
           }
         }
       },

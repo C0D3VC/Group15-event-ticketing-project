@@ -53,6 +53,7 @@ export const openApiDocument = {
     { name: 'Events', description: 'Organizers create and publish events. Anyone can search published ones.' },
     { name: 'Bookings', description: 'Attendees book, pay and cancel. Only the person who made a booking can see or change it.' },
     { name: 'Waitlist', description: 'Join sold-out tiers in FIFO order and accept timed seat offers.' },
+    { name: 'Check-in', description: 'Staff scan signed QR ticket tokens at the door.' },
     { name: 'System' },
   ],
   paths: {
@@ -400,6 +401,24 @@ export const openApiDocument = {
         },
       },
     },
+    '/api/checkin': {
+      post: {
+        tags: ['Check-in'],
+        summary: 'Scan and check in a signed QR ticket',
+        description: 'Verifies the HMAC-SHA256 QR token and marks the paid booking `checked_in` in a single atomic database update. Staff only. (S14, S15)',
+        operationId: 'checkInTicket',
+        security: asUser,
+        requestBody: { required: true, ...json(ref('CheckinRequest')) },
+        responses: {
+          200: { description: 'Ticket admitted.', ...json(ref('CheckinResult')) },
+          400: errorResponse('Malformed or forged QR token.', ['VALIDATION', 'INVALID_TICKET']),
+          401: errors.unauthenticated,
+          403: errors.forbidden,
+          409: errorResponse('Already scanned, cancelled/refunded, or wrong event.', ['DUPLICATE_SCAN', 'WRONG_EVENT', 'INVALID_STATE']),
+          429: errorResponse('Too many scan attempts from this IP.', ['RATE_LIMITED']),
+        },
+      },
+    },
   },
   components: {
     securitySchemes: {
@@ -541,10 +560,32 @@ export const openApiDocument = {
           amountCents: { type: 'integer', description: 'Tier price times quantity.' },
           refundCents: { type: 'integer', description: 'Amount refunded in whole cents when cancelled.' },
           status: { type: 'string', enum: ['pending', 'paid', 'cancelled', 'refunded', 'checked_in'] },
+          ticketToken: { type: 'string', description: 'Signed HMAC-SHA256 QR token for paid tickets (holds reference and iat only).' },
           holdUntil: { type: 'string', format: 'date-time' },
           createdAt: { type: 'string', format: 'date-time' },
           paidAt: { type: 'string', format: 'date-time' },
           cancelledAt: { type: 'string', format: 'date-time' },
+          checkedInAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      CheckinRequest: {
+        type: 'object',
+        required: ['token'],
+        properties: {
+          token: { type: 'string', description: 'Signed ticket QR token (`tkt1...`).' },
+          eventId: { type: 'string', description: 'Optional event id the staff member is scanning at.' },
+        },
+      },
+      CheckinResult: {
+        type: 'object',
+        properties: {
+          status: { const: 'checked_in' },
+          reference: { type: 'string' },
+          eventId: { type: 'string' },
+          tierId: { type: 'string' },
+          quantity: { type: 'integer' },
+          checkedInAt: { type: 'string', format: 'date-time' },
+          tierName: { type: 'string' },
         },
       },
       RefundPreview: {

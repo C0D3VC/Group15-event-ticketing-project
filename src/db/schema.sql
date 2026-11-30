@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   created_at    TEXT NOT NULL,
   paid_at       TEXT,
   cancelled_at  TEXT,
-  expired_at    TEXT
+  expired_at    TEXT,
+  checked_in_at TEXT
 );
 
 -- Build 8: first-in-first-out waitlist with timed seat offers.

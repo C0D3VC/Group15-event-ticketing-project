@@ -43,6 +43,7 @@ export function openDatabase(path = MEMORY) {
     ensureColumn(db, 'bookings', 'refund_id', 'TEXT');
     ensureColumn(db, 'bookings', 'refund_cents', 'INTEGER');
     ensureColumn(db, 'bookings', 'expired_at', 'TEXT');
+    ensureColumn(db, 'bookings', 'checked_in_at', 'TEXT');
   }
 
   db.exec(SCHEMA);

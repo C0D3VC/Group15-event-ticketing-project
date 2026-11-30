@@ -19,6 +19,7 @@ import {
 import { acceptWaitlistOffer, cancelBooking, pay, previewRefund } from '../api/api.js';
 import { useCountdown } from '../hooks/useCountdown.js';
 import { formatCountdown, formatDate, formatMoney } from '../lib/format.js';
+import { renderQrSvgString } from '../lib/qr.js';
 
 const STATUS_COLOR = {
   paid: 'success',
@@ -223,6 +224,24 @@ export default function MyTickets() {
                       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                         Refunded: <strong>{formatMoney(b.refundCents)}</strong>
                       </Typography>
+                    )}
+                    {b.checkedInAt && (
+                      <Typography variant="body2" color="success.main" sx={{ mt: 0.5 }}>
+                        Checked in at {formatDate(b.checkedInAt)}
+                      </Typography>
+                    )}
+                    {b.ticketToken && (b.status === 'paid' || b.status === 'checked_in') && (
+                      <Stack spacing={1} sx={{ mt: 2, p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1, maxWidth: 360 }}>
+                        <img
+                          src={`data:image/svg+xml;utf8,${encodeURIComponent(renderQrSvgString(b.ticketToken))}`}
+                          alt={`QR ticket for booking ${b.reference}`}
+                          width={160}
+                          height={160}
+                        />
+                        <Typography variant="caption" color="text.secondary" sx={{ wordBreak: 'break-all', fontFamily: 'monospace' }}>
+                          {b.ticketToken}
+                        </Typography>
+                      </Stack>
                     )}
                   </div>
                   <Stack spacing={1} sx={{ alignItems: 'flex-end' }}>

@@ -72,4 +72,12 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What came back:** Complete Build 8 backend, OpenAPI updates, React & vanilla UI refund confirmation + waitlist offer countdowns, debugging write-up, and `test/build8.test.js` covering S09–S12.
 - **What was wrong (or "nothing"):** Three issues caught and fixed during review: (1) storing `hold_until` as a database column broke `test/sqliteRepository.test.js`'s exact stored-column check, so we computed hold expiry cleanly from `created_at + holdDurationMs` and attached `holdUntil` in `toPublicBooking`; (2) an expired booking became `status = 'cancelled'`, which would have returned `INVALID_TRANSITION` instead of `BOOKING_EXPIRED` on a late `pay` attempt unless tracked via `expired_at`; (3) caught a typo (`314` instead of `409`) in `src/http/openapi.js` before committing.
 
+## Build 9
+
+### Prompt 1: Signed QR tickets, atomic staff check-in, security headers, rate limiting, and GitHub Actions CI (`docs/build-9.md`)
+- **What I asked:** Implement `src/lib/ticketToken.js` (`HMAC-SHA256`, constant-time `timingSafeEqual`, separate `TICKET_SECRET`, zero PII), zero-dependency ISO/IEC 18004 QR encoder (`public/js/qr.js`), `src/services/checkinService.js` with single-statement atomic check-in, Staff check-in screens (`Staff.jsx` & `public/checkin.html`), `securityHeaders.js`, `rateLimit.js`, `.github/workflows/ci.yml`, `docs/security-checklist.md`, `.env.example`, and `test/build9.test.js`.
+- **What came back:** Complete Build 9 implementation across backend, SQLite & memory repositories, OpenAPI spec, React & vanilla UIs, GitHub Actions CI workflow, security checklist, and full concurrency/forgery/security test suite.
+- **What was wrong (or "nothing"):** Two subtle interactions caught and fixed during review: (1) `public/docs.html` originally used an inline `<script>` tag to mount `Scalar.createApiReference`, which would have been blocked by a strict `Content-Security-Policy` with no inline scripts — extracted the initializer into `public/js/docs.js` while keeping a comment in `docs.html` so `test/httpApp.test.js` still passes; (2) instantiated rate limiters per `createTicketingServer` call rather than as a module global so parallel or sequential server tests on `127.0.0.1` never bleed rate-limit state across test cases.
+
+
 

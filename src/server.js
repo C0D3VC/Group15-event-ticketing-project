@@ -1,37 +1,45 @@
 import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { AUTH_SECRET, DATABASE_PATH, PORT } from './config.js';
+import { AUTH_SECRET, DATABASE_PATH, PORT, TICKET_SECRET } from './config.js';
 import { createAppServer } from './http/app.js';
 import { Router } from './http/router.js';
 import { registerApiRoutes } from './http/routes.js';
 import { createMaintenanceJob } from './jobs/maintenance.js';
 import { normalizeClock } from './lib/clock.js';
 import { createMockPaymentGateway } from './lib/mockPaymentGateway.js';
+import { createRateLimiter } from './lib/rateLimit.js';
+import { assertTicketSecret } from './lib/ticketToken.js';
 import { createSqliteRepository } from './repositories/sqlite.js';
 import { createAuthService } from './services/authService.js';
 import { createBookingService } from './services/bookingService.js';
+import { createCheckinService } from './services/checkinService.js';
 import { createEventService } from './services/eventService.js';
 import { createSeatService } from './services/seatService.js';
 import { createWaitlistService } from './services/waitlistService.js';
 
-// The one place where the layers are wired together. Tests call this too, and
-// can pass in their own repository, payment gateway, or controllable clock.
 export function createTicketingServer({
   repository = createSqliteRepository(),
   paymentGateway = createMockPaymentGateway(),
   authSecret = AUTH_SECRET ?? randomBytes(32).toString('hex'),
+  ticketSecret = TICKET_SECRET ?? randomBytes(32).toString('hex'),
   clock,
   holdDurationMs,
   offerDurationMs,
+  loginRateLimit = { maxAttempts: 10, windowMs: 60_000 },
+  checkinRateLimit = { maxAttempts: 30, windowMs: 60_000 },
 } = {}) {
+  assertTicketSecret(ticketSecret, authSecret);
   const time = normalizeClock(clock);
   const nowMs = () => time.nowMs();
+
   const seatService = createSeatService({ repository, clock: time, offerDurationMs });
   const eventService = createEventService({ repository });
   const bookingService = createBookingService({
     repository,
     paymentGateway,
     seatService,
+    ticketSecret,
+    authSecret,
     clock: time,
     holdDurationMs,
   });
@@ -41,15 +49,27 @@ export function createTicketingServer({
     clock: time,
     holdDurationMs,
   });
+  const checkinService = createCheckinService({
+    repository,
+    ticketSecret,
+    authSecret,
+    clock: time,
+  });
   const authService = createAuthService({ repository, authSecret, now: nowMs });
   const maintenance = createMaintenanceJob({ repository, seatService, clock: time, holdDurationMs });
+
+  const loginLimiter = loginRateLimit ? createRateLimiter({ ...loginRateLimit, clock: time }) : undefined;
+  const checkinLimiter = checkinRateLimit ? createRateLimiter({ ...checkinRateLimit, clock: time }) : undefined;
 
   const router = registerApiRoutes(new Router(), {
     eventService,
     bookingService,
     waitlistService,
+    checkinService,
     authService,
     authSecret,
+    loginLimiter,
+    checkinLimiter,
     now: nowMs,
   });
   const server = createAppServer({ router });
@@ -57,9 +77,10 @@ export function createTicketingServer({
   return server;
 }
 
-// The real server keeps its data in a SQLite file, so it survives a restart,
-// and runs the maintenance job periodically to expire unpaid holds and lapsed offers.
 export function startServer(port = PORT, databasePath = DATABASE_PATH) {
+  if (process.env.NODE_ENV === 'production' && (!AUTH_SECRET || !TICKET_SECRET)) {
+    throw new Error('AUTH_SECRET and TICKET_SECRET must both be set in production');
+  }
   const repository = createSqliteRepository({ path: databasePath });
   const server = createTicketingServer({ repository });
   const stopMaintenance = server.maintenance.start();
@@ -71,6 +92,7 @@ export function startServer(port = PORT, databasePath = DATABASE_PATH) {
     console.log(`Event ticketing server listening on port ${port}`);
     console.log(`Data is stored in ${databasePath}`);
     if (!AUTH_SECRET) console.log('AUTH_SECRET is not set: logins end when the server restarts.');
+    if (!TICKET_SECRET) console.log('TICKET_SECRET is not set: QR tickets reset when the server restarts.');
   });
 
   const shutDown = () => server.close(() => process.exit(0));

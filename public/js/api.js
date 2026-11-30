@@ -130,3 +130,10 @@ export async function acceptWaitlistOffer(id) {
   const result = await request(`/api/waitlist/${encodeURIComponent(id)}/accept`, { method: 'POST' });
   return { ...result, booking: withHold(result.booking) };
 }
+
+export function checkInTicket({ token, eventId }) {
+  return request('/api/checkin', {
+    method: 'POST',
+    body: { token, ...(eventId ? { eventId } : {}) },
+  });
+}

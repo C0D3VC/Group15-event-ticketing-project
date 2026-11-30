@@ -16,3 +16,6 @@ export const DATABASE_PATH = process.env.DATABASE_PATH || DEFAULT_DATABASE_PATH;
 // server makes a random one each time it starts, so everyone is logged out on
 // a restart.
 export const AUTH_SECRET = process.env.AUTH_SECRET || undefined;
+
+// Build 9: separate secret for HMAC-SHA256 QR ticket tokens. Must differ from AUTH_SECRET.
+export const TICKET_SECRET = process.env.TICKET_SECRET || undefined;

@@ -61,6 +61,7 @@ const toBooking = (row) =>
     paidAt: row.paid_at,
     cancelledAt: row.cancelled_at,
     expiredAt: row.expired_at,
+    checkedInAt: row.checked_in_at,
   });
 
 const toWaitlistEntry = (row) =>
@@ -145,6 +146,13 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
            cancelled_at = COALESCE(?, cancelled_at),
            expired_at = COALESCE(?, expired_at)
        WHERE reference = ? AND status = ?`,
+    ),
+    // Build 9: single atomic UPDATE so two staff scanning the same QR code at the
+    // exact same moment admit at most one attendee.
+    checkInBooking: db.prepare(
+      `UPDATE bookings
+       SET status = 'checked_in', checked_in_at = ?
+       WHERE reference = ? AND status = 'paid' AND (? IS NULL OR event_id = ?)`,
     ),
 
     insertWaitlistEntry: db.prepare(
@@ -304,6 +312,12 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
         reference,
         expectedStatus,
       );
+      if (result.changes !== 1) return null;
+      return findBooking(reference);
+    },
+    async checkInBooking(reference, checkedInAt, eventId) {
+      const targetEvent = eventId ?? null;
+      const result = sql.checkInBooking.run(checkedInAt, reference, targetEvent, targetEvent);
       if (result.changes !== 1) return null;
       return findBooking(reference);
     },

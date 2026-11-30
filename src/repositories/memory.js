@@ -121,6 +121,14 @@ export function createMemoryRepository() {
       bookings.set(reference, merged);
       return copy(merged);
     },
+    async checkInBooking(reference, checkedInAt, eventId) {
+      const current = bookings.get(reference);
+      if (!current || current.status !== 'paid') return null;
+      if (eventId && current.eventId !== eventId) return null;
+      const merged = copy({ ...current, status: 'checked_in', checkedInAt });
+      bookings.set(reference, merged);
+      return copy(merged);
+    },
 
     async insertWaitlistEntry(entry) {
       const duplicate = [...waitlistEntries.values()].some(

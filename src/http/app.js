@@ -5,13 +5,16 @@ import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DomainError } from '../domain/errors.js';
 import { Router } from './router.js';
+import { applySecurityHeaders } from './securityHeaders.js';
 
 const DEFAULT_PUBLIC_DIRECTORY = fileURLToPath(new URL('../../public/', import.meta.url));
+export const MAX_JSON_BODY_BYTES = 64 * 1024;
+
 const CONTENT_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
   '.ico': 'image/x-icon',
-  '.jpeg': 'image/jpeg',
+  '.jpeg': 'text/jpeg',
   '.jpg': 'image/jpeg',
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
@@ -21,12 +24,11 @@ const CONTENT_TYPES = {
   '.webp': 'image/webp',
 };
 
-// The one place where an error code becomes an HTTP status.
-// Any DomainError code not listed here is a 400.
 const STATUS_BY_CODE = {
   VALIDATION: 400,
   INVALID_JSON: 400,
   INVALID_PATH: 400,
+  INVALID_TICKET: 400,
   UNAUTHENTICATED: 401,
   INVALID_CREDENTIALS: 401,
   PAYMENT_DECLINED: 402,
@@ -41,24 +43,39 @@ const STATUS_BY_CODE = {
   NOT_SOLD_OUT: 409,
   ALREADY_ON_WAITLIST: 409,
   OFFER_EXPIRED: 409,
+  WRONG_EVENT: 409,
+  DUPLICATE_SCAN: 409,
+  PAYLOAD_TOO_LARGE: 413,
+  RATE_LIMITED: 429,
 };
 
-function sendJson(response, status, body) {
-  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+function sendJson(response, status, body, extraHeaders = {}) {
+  response.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    ...extraHeaders,
+  });
   response.end(JSON.stringify(body));
 }
 
-function sendError(response, status, code, message) {
-  sendJson(response, status, { error: { code, message } });
+function sendError(response, status, code, message, extraHeaders = {}) {
+  sendJson(response, status, { error: { code, message } }, extraHeaders);
 }
 
 async function readJsonBody(request) {
   const contentType = request.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
   if (contentType !== 'application/json') return undefined;
 
-  let text = '';
-  for await (const chunk of request) text += chunk;
-  if (!text) return undefined;
+  const chunks = [];
+  let totalBytes = 0;
+  for await (const chunk of request) {
+    totalBytes += chunk.length;
+    if (totalBytes > MAX_JSON_BODY_BYTES) {
+      throw new DomainError('PAYLOAD_TOO_LARGE', 'Request body exceeds maximum size limit');
+    }
+    chunks.push(chunk);
+  }
+  if (totalBytes === 0) return undefined;
+  const text = Buffer.concat(chunks).toString('utf8');
 
   try {
     return JSON.parse(text);
@@ -77,7 +94,6 @@ async function servePublicFile(response, pathname, publicDirectory, method) {
   }
 
   const root = resolve(publicDirectory);
-  // "/" is index.html, and a path with no extension is an .html page: /docs -> docs.html.
   const filePath = decodedPath === '/' ? '/index.html' : extname(decodedPath) ? decodedPath : `${decodedPath}.html`;
   const requestedPath = resolve(root, `.${filePath}`);
   const relativePath = relative(root, requestedPath);
@@ -132,19 +148,23 @@ export function createAppServer({ router = new Router(), publicDirectory = DEFAU
   }
 
   return createServer(async (request, response) => {
+    let pathname = '/';
     try {
       const url = new URL(request.url, 'http://localhost');
-      const route = router.match(request.method ?? 'GET', url.pathname);
+      pathname = url.pathname;
+      applySecurityHeaders(response, pathname);
+
+      const route = router.match(request.method ?? 'GET', pathname);
       const body = await readJsonBody(request);
 
       if (route) {
         const query = Object.fromEntries(url.searchParams);
         const result = await route.handler({ request, params: route.params, query, body });
         sendJson(response, result?.status ?? 200, result?.body ?? result ?? null);
-      } else if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+      } else if (pathname === '/api' || pathname.startsWith('/api/')) {
         sendError(response, 404, 'NOT_FOUND', 'API route not found');
       } else if (request.method === 'GET' || request.method === 'HEAD') {
-        await servePublicFile(response, url.pathname, publicDirectory, request.method);
+        await servePublicFile(response, pathname, publicDirectory, request.method);
       } else {
         sendError(response, 404, 'NOT_FOUND', 'Route not found');
       }
@@ -153,8 +173,13 @@ export function createAppServer({ router = new Router(), publicDirectory = DEFAU
         response.destroy(error);
         return;
       }
+      applySecurityHeaders(response, pathname);
       if (error instanceof DomainError) {
-        sendError(response, STATUS_BY_CODE[error.code] ?? 400, error.code, error.message);
+        const extra =
+          error.code === 'RATE_LIMITED' && error.details?.retryAfterSeconds
+            ? { 'retry-after': String(error.details.retryAfterSeconds) }
+            : {};
+        sendError(response, STATUS_BY_CODE[error.code] ?? 400, error.code, error.message, extra);
         return;
       }
       sendError(response, 500, 'INTERNAL_ERROR', 'An unexpected error occurred');

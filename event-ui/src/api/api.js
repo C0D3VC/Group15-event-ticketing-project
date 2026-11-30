@@ -118,6 +118,15 @@ export async function acceptWaitlistOffer(id) {
   return { ...result, booking: withHold(result.booking) };
 }
 
+// ---- staff ----
+
+export function checkInTicket({ token, eventId }) {
+  return request('/api/checkin', {
+    method: 'POST',
+    body: { token, ...(eventId ? { eventId } : {}) },
+  });
+}
+
 // ---- organizer ----
 
 // GET /api/my/events -> { events: [...] }, drafts included

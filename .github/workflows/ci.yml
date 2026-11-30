@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: Backend & Domain Tests (Node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify Node version (>= 22.13)
+        run: node --version
+
+      - name: Run automated test suite
+        run: npm test
+
+  frontend:
+    name: Build React Frontend (event-ui)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: event-ui/package-lock.json
+
+      - name: Install event-ui dependencies
+        working-directory: event-ui
+        run: npm ci
+
+      - name: Build event-ui for production
+        working-directory: event-ui
+        run: npm run build

@@ -14,6 +14,7 @@ import { newId, referenceCode } from '../domain/ids.js';
 import { describeRefund } from '../domain/refundPolicy.js';
 import { requireQuantity, requireText, soldOutError } from '../domain/validation.js';
 import { normalizeClock } from '../lib/clock.js';
+import { signTicketToken } from '../lib/ticketToken.js';
 import { requireActor } from './eventService.js';
 import { createSeatService } from './seatService.js';
 
@@ -31,6 +32,8 @@ export function createBookingService({
   repository,
   paymentGateway,
   seatService,
+  ticketSecret,
+  authSecret,
   clock,
   now,
   holdDurationMs = DEFAULT_HOLD_DURATION_MS,
@@ -55,7 +58,17 @@ export function createBookingService({
     return reference;
   }
 
-  const present = (booking) => toPublicBooking(booking, holdDurationMs);
+  const present = (booking) => {
+    const publicView = toPublicBooking(booking, holdDurationMs);
+    if (ticketSecret && (publicView.status === 'paid' || publicView.status === 'checked_in')) {
+      const issuedMs = Date.parse(publicView.paidAt ?? publicView.createdAt) || time.nowMs();
+      publicView.ticketToken = signTicketToken(publicView.reference, ticketSecret, {
+        now: () => issuedMs,
+        authSecret,
+      });
+    }
+    return publicView;
+  };
 
   async function expireIfHoldLapsed(booking) {
     if (booking.status !== 'pending' || !booking.createdAt) return booking;
@@ -164,7 +177,7 @@ export function createBookingService({
 
       if (!paid) {
         const latest = await repository.findBookingByReference(booking.reference);
-        if (latest?.status === 'paid') return toPublicBooking(latest);
+        if (latest?.status === 'paid') return present(latest);
         if (latest?.expiredAt) {
           await paymentGateway.refund({
             chargeId: charge.chargeId,
@@ -176,7 +189,7 @@ export function createBookingService({
         throw new DomainError('INVALID_TRANSITION', `Cannot transition booking from ${latest?.status} to paid`);
       }
 
-      return toPublicBooking(paid);
+      return present(paid);
     },
 
     async previewRefund(actorId, reference) {
