@@ -16,5 +16,8 @@
     "seed": "node --disable-warning=ExperimentalWarning scripts/seed.js",
     "seed:bulk": "node --disable-warning=ExperimentalWarning scripts/seed-bulk.js",
     "oversell": "node --disable-warning=ExperimentalWarning scripts/oversell-demo.js"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
   }
 }

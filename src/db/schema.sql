@@ -15,14 +15,14 @@ CREATE TABLE IF NOT EXISTS users (
   email          TEXT UNIQUE,
   role           TEXT CHECK (role IN ('organizer', 'attendee', 'staff')),
   password_hash  TEXT,
-  created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  created_at     TEXT NOT NULL DEFAULT (to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
 );
 
 CREATE TABLE IF NOT EXISTS events (
   id            TEXT PRIMARY KEY,
   organizer_id  TEXT NOT NULL REFERENCES users (id),
-  title         TEXT NOT NULL CHECK (length(trim(title)) > 0),
-  city          TEXT NOT NULL CHECK (length(trim(city)) > 0),
+  title         TEXT NOT NULL CHECK (char_length(btrim(title)) > 0),
+  city          TEXT NOT NULL CHECK (char_length(btrim(city)) > 0),
   venue         TEXT NOT NULL DEFAULT '',
   starts_at     TEXT NOT NULL,
   status        TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published'))
@@ -31,10 +31,10 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE TABLE IF NOT EXISTS ticket_tiers (
   id           TEXT PRIMARY KEY,
   event_id     TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
-  name         TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  name         TEXT NOT NULL CHECK (char_length(btrim(name)) > 0),
   -- Money is always whole cents.
-  price_cents  INTEGER NOT NULL CHECK (typeof(price_cents) = 'integer' AND price_cents >= 0),
-  capacity     INTEGER NOT NULL CHECK (typeof(capacity) = 'integer' AND capacity >= 1),
+  price_cents  INTEGER NOT NULL CHECK (price_cents >= 0),
+  capacity     INTEGER NOT NULL CHECK (capacity >= 1),
   sold         INTEGER NOT NULL DEFAULT 0,
   -- The last line of defence against overselling.
   CHECK (sold >= 0 AND sold <= capacity)
@@ -46,12 +46,12 @@ CREATE TABLE IF NOT EXISTS bookings (
   user_id       TEXT NOT NULL REFERENCES users (id),
   event_id      TEXT NOT NULL REFERENCES events (id),
   tier_id       TEXT NOT NULL REFERENCES ticket_tiers (id),
-  quantity      INTEGER NOT NULL CHECK (typeof(quantity) = 'integer' AND quantity BETWEEN 1 AND 10),
-  amount_cents  INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents >= 0),
+  quantity      INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 10),
+  amount_cents  INTEGER NOT NULL CHECK (amount_cents >= 0),
   status        TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in')),
   charge_id     TEXT,
   refund_id     TEXT,
-  refund_cents  INTEGER CHECK (refund_cents IS NULL OR (typeof(refund_cents) = 'integer' AND refund_cents >= 0)),
+  refund_cents  INTEGER CHECK (refund_cents IS NULL OR refund_cents >= 0),
   created_at    TEXT NOT NULL,
   paid_at       TEXT,
   cancelled_at  TEXT,
@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS waitlist_entries (
   user_id            TEXT NOT NULL REFERENCES users (id),
   event_id           TEXT NOT NULL REFERENCES events (id),
   tier_id            TEXT NOT NULL REFERENCES ticket_tiers (id) ON DELETE CASCADE,
-  quantity           INTEGER NOT NULL CHECK (typeof(quantity) = 'integer' AND quantity BETWEEN 1 AND 10),
+  quantity           INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 10),
   status             TEXT NOT NULL CHECK (status IN ('waiting', 'offered', 'accepted', 'expired', 'cancelled')),
   created_at         TEXT NOT NULL,
   offered_at         TEXT,
