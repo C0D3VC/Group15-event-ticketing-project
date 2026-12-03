@@ -126,18 +126,40 @@ export function startServer(
     stopMaintenance();
     repository.close();
   });
-  server.listen(port, () => {
-    console.log(`Event ticketing server listening on port ${port}`);
-    console.log(`Data is stored in ${databaseTarget}`);
-    if (!AUTH_SECRET)
-      console.log(
-        'AUTH_SECRET is not set: logins end when the server restarts.',
-      );
-    if (!TICKET_SECRET)
-      console.log(
-        'TICKET_SECRET is not set: QR tickets reset when the server restarts.',
-      );
-  });
+  const listen = () => {
+    server.listen(port, () => {
+      const storageLabel =
+        typeof databaseTarget === 'string' &&
+        (databaseTarget.startsWith('postgres://') || databaseTarget.startsWith('postgresql://'))
+          ? 'Render PostgreSQL'
+          : databaseTarget;
+      console.log(`Event ticketing server listening on port ${port}`);
+      console.log(`Data is stored in ${storageLabel}`);
+      if (!AUTH_SECRET)
+        console.log(
+          'AUTH_SECRET is not set: logins end when the server restarts.',
+        );
+      if (!TICKET_SECRET)
+        console.log(
+          'TICKET_SECRET is not set: QR tickets reset when the server restarts.',
+        );
+    });
+  };
+
+  // PostgreSQL creates/upgrades its tables before the HTTP server starts.
+  // SQLite has no asynchronous startup step.
+  if (repository.ready) {
+    repository.ready.then(listen).catch(async (error) => {
+      console.error('Database startup failed:', error.message);
+      try {
+        await repository.close();
+      } finally {
+        process.exitCode = 1;
+      }
+    });
+  } else {
+    listen();
+  }
 
   const shutDown = () => server.close(() => process.exit(0));
   process.once('SIGINT', shutDown);
