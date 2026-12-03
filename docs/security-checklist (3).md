@@ -1,0 +1,13 @@
+# Security Checklist
+
+| Asset / Threat | Control Implemented | Where in Code |
+| :--- | :--- | :--- |
+| **User Passwords** | Salted `scrypt` hashes (`16`-byte random salt per password); never logged, stored in plaintext, or returned in API responses; verified via `crypto.timingSafeEqual` + dummy hash on unknown emails to prevent user enumeration. | `src/lib/password.js`, `src/services/authService.js` |
+| **Session Authentication** | Signed `HS256` bearer tokens (`node:crypto` HMAC-SHA256) with explicit expiration (`exp`), `alg === 'HS256'` header pinning (refusing `alg: "none"`), and constant-time signature checks. | `src/lib/token.js`, `src/http/guards.js` |
+| **Role-Based Access Control & Privacy** | Enforced strictly on the server (`requireRole`, ownership checks in services): Organizers manage only their own events; Attendees access only their own bookings/waitlists; Staff only run door check-ins. | `src/http/guards.js`, `src/http/routes.js`, `src/services/*` |
+| **QR Ticket Forgery & Replay** | Tickets are signed with `HMAC-SHA256` using a separate `TICKET_SECRET` (`TICKET_SECRET !== AUTH_SECRET`), contain **zero personal data** (`{ ref, iat }` only), verify in constant time, and transition `paid -> checked_in` in a **single atomic SQLite `UPDATE`** so duplicate/simultaneous scans cannot admit twice. | `src/lib/ticketToken.js`, `src/services/checkinService.js`, `src/repositories/sqlite.js` |
+| **SQL Injection & Data Corruption** | 100% parameterized prepared statements (`?` placeholders); relational `PRIMARY KEY`, `FOREIGN KEY`, `UNIQUE`, and `CHECK` constraints (`sold <= capacity`, whole-integer cents). | `src/db/schema.sql`, `src/repositories/sqlite.js` |
+| **XSS & Clickjacking** | `Content-Security-Policy` disallowing inline scripts (`script-src 'self'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`; DOM nodes built with `textContent` (`el()`), never `innerHTML`. | `src/http/securityHeaders.js`, `public/js/ui.js` |
+| **Brute-Force & Abuse** | Sliding-window per-IP rate limiting (`429 RATE_LIMITED` + `Retry-After`) on `POST /api/auth/login` and `POST /api/checkin`, plus `64 KB` JSON request body cap (`413 PAYLOAD_TOO_LARGE`). | `src/lib/rateLimit.js`, `src/http/app.js` |
+| **Path Traversal** | Static file serving resolves `realpath` and verifies all served files stay strictly inside `public/`. | `src/http/app.js` |
+| **Secrets Management** | `AUTH_SECRET` and `TICKET_SECRET` are read from environment variables (required in `NODE_ENV=production`); `.env` and `data/*.db` are excluded in `.gitignore`. | `src/config.js`, `src/server.js`, `.gitignore`, `.env.example` |

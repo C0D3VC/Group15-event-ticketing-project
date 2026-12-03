@@ -31,7 +31,7 @@ function card(event) {
       ? event.seatsLeft
       : (event.tiers ?? []).reduce((sum, t) => sum + t.seatsLeft, 0);
 
-  return el('li', { class: 'card' }, [
+  return el('li', { class: 'card event-card' }, [
     el('h2', {}, [el('a', { href: `/event?id=${encodeURIComponent(event.id)}`, text: event.title })]),
     el('p', { class: 'meta', text: `${event.city}${event.venue ? ` · ${event.venue}` : ''}` }),
     el('p', { class: 'meta', text: formatDate(event.startsAt) }),

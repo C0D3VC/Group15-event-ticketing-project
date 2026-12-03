@@ -54,7 +54,7 @@ export function renderHeader() {
   ];
 
   const accountArea = user
-    ? el('div', { class: 'nav-links' }, [
+    ? el('div', { class: 'nav-account' }, [
         el('span', { class: 'nav-user', text: `${user.name} (${user.role})` }),
         el('button', {
           type: 'button',

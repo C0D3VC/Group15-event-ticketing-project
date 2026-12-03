@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#090909">
+    <meta name="description" content="Discover exceptional experiences, book tickets and manage your events with Group15.">
+    <title>Group15 — Event Ticketing Group15 — Experiences worth showing up for Experiences</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body class="home-page">
+    <header class="site-header"></header>
+    <main class="home-main">
+      <section class="hero">
+        <div class="hero-copy">
+          <span class="eyebrow"><span class="eyebrow-dot"></span> THE CITY IS YOURS TO EXPLORE</span>
+          <h1>Make room for<br><em>something</em> unforgettable.</h1>
+          <p>Find your next favourite moment. From live music and culture to ideas, food and everything in between.</p>
+          <a class="button button-gold" href="#discover">Explore events <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="hero-art" aria-label="Abstract premium event artwork">
+          <div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div>
+          <div class="hero-sun"></div><div class="hero-art-label"><span>LIVE THE MOMENT</span><strong>G15<span>®</span></strong></div>
+          <div class="hero-side-note">DISCOVER · CONNECT · EXPERIENCE</div>
+        </div>
+        <div class="hero-foot"><span>CURATED EXPERIENCES</span><span>01 / DISCOVER</span></div>
+      </section>
+
+      <section class="discover-section" id="discover">
+        <div class="section-heading">
+          <div><span class="eyebrow">YOUR NEXT GREAT STORY STARTS HERE</span><h2>Find your <em>people.</em></h2></div>
+          <p>Good plans start with a great event.<br>See what's happening around you.</p>
+        </div>
+        <form id="filters" class="filters search-panel">
+          <div class="field search-field"><label for="q">WHAT ARE YOU INTO?</label><input id="q" name="q" type="search" placeholder="Search events, artists, venues..."></div>
+          <div class="field"><label for="city">LOCATION</label><select id="city" name="city"><option value="">All cities</option></select></div>
+          <div class="field"><label for="maxPrice">MAX. PRICE (₦)</label><input id="maxPrice" name="maxPrice" type="number" min="0" step="100" inputmode="numeric" placeholder="Any price"></div>
+          <div class="field"><label for="sort">SORT BY</label><select id="sort" name="sort"><option value="date">Date</option><option value="price">Price</option><option value="availability">Availability</option></select></div>
+          <button type="submit" class="button button-gold search-submit">Find events <span aria-hidden="true">→</span></button>
+        </form>
+        <div class="results-heading"><div><span class="eyebrow">HANDPICKED FOR YOU</span><h2>On the <em>calendar.</em></h2></div><p id="status" role="status" class="status">Loading events…</p></div>
+        <ul id="events" class="event-list"></ul>
+      </section>
+      <section class="closing-banner"><span class="eyebrow">MAKE IT HAPPEN</span><h2>Life happens <em>out there.</em></h2><p>Bring your people. We'll take care of the tickets.</p><a class="text-link" href="/login">Get started <span>↗</span></a></section>
+    </main>
+    <footer class="site-footer"><a class="footer-brand" href="/">GROUP15<span>®</span></a><span>Find your moment. Make it count.</span><a href="/docs">Developer API</a><span>© 2026 Group15</span></footer>
+    <script type="module" src="/js/pages/home.js"></script>
+  </body>
+</html>
